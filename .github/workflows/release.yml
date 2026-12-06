@@ -140,10 +140,11 @@ jobs:
         include:
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
-          # Cross-compiled on Apple Silicon: the Intel macos-13 runners are retired.
-          - os: macos-14
+          # Cross-compiled on Apple Silicon: the Intel macos-13 runners are
+          # retired, and GitHub no longer runs jobs on macos-14.
+          - os: macos-15
             target: x86_64-apple-darwin
-          - os: macos-14
+          - os: macos-15
             target: aarch64-apple-darwin
           - os: windows-latest
             target: x86_64-pc-windows-msvc
@@ -306,7 +307,16 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm run build
 
+      # Skipped when the version is already published, so the workflow can be
+      # dispatched again for a tag whose binaries failed to build.
       - name: Publish to crates.io
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
-        run: cargo publish --locked --allow-dirty
+        run: |
+          version="${TAG_NAME#v}"
+          if curl -fs -o /dev/null -A "cognitox-release (https://github.com/unvalley/cognitox)" \
+            "https://crates.io/api/v1/crates/cognitox/${version}"; then
+            echo "cognitox ${version} is already on crates.io; skipping."
+            exit 0
+          fi
+          cargo publish --locked --allow-dirty
